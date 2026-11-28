@@ -501,6 +501,83 @@ app.patch("/users/:id/block", async (req, res) => {
   }
 });
 
+
+// Get vendor orders
+app.get("/vendor-orders/:vendorId", async (req, res) => {
+  try {
+    const { vendorId } = req.params;
+
+    if (!ObjectId.isValid(vendorId)) {
+      return res.status(400).send({
+        message: "Invalid vendor ID",
+      });
+    }
+
+    const orders = await ordersCollection
+      .find({
+        vendorId: new ObjectId(vendorId),
+      })
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    res.send(orders);
+  } catch (error) {
+    res.status(500).send({
+      message: "Failed to fetch orders",
+    });
+  }
+});
+
+app.patch("/vendor-orders/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { vendorId, status } = req.body;
+
+    if (!ObjectId.isValid(id) || !ObjectId.isValid(vendorId)) {
+      return res.status(400).send({
+        message: "Invalid ID",
+      });
+    }
+
+    if (!["accepted", "rejected"].includes(status)) {
+      return res.status(400).send({
+        message: "Invalid order status",
+      });
+    }
+
+    const result = await ordersCollection.updateOne(
+      {
+        _id: new ObjectId(id),
+        vendorId: new ObjectId(vendorId),
+        status: "pending",
+      },
+      {
+        $set: {
+          status,
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).send({
+        message: "Order not found or already processed",
+      });
+    }
+
+    res.send({
+      success: true,
+      message: `Order ${status} successfully`,
+    });
+  } catch (error) {
+    res.status(500).send({
+      message: "Failed to update order",
+    });
+  }
+});
+
+
+
 // Start server
 app.listen(port, () => {
   console.log(`Server running on port ${port}`);
