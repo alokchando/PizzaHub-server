@@ -316,6 +316,82 @@ app.get("/menu-items/:id", async (req, res) => {
   }
 });
 
+// create order
+app.post("/orders", async (req, res) => {
+  try {
+    const {
+      itemId,
+      customerId,
+      deliveryDate,
+      deliveryAddress,
+      message,
+      customerEmail,
+      itemName,
+      img,
+    } = req.body;
+
+    // Check customer
+    const customer = await users.findOne({
+      _id: new ObjectId(customerId),
+    });
+
+    if (!customer) {
+      return res.status(404).send({
+        message: "Customer not found",
+      });
+    }
+
+    // Check if customer is blocked
+    if (customer.isBlocked) {
+      return res.status(403).send({
+        message: "Your account is blocked. You cannot place orders.",
+      });
+    }
+
+    // Find approved menu item
+    const item = await menuItemsCollection.findOne({
+      _id: new ObjectId(itemId),
+      status: { $in: ["approved", "Approved"] },
+      isActive: true,
+    });
+
+    if (!item) {
+      return res.status(404).send({
+        message: "Menu item not found or unavailable",
+      });
+    }
+
+    // Create order
+    const newOrder = {
+      itemId: item._id.toString(),
+      vendorId: item.vendorId,
+      customerEmail,
+      customerId,
+      deliveryDate,
+      deliveryAddress: deliveryAddress.trim(),
+      message: message?.trim() || "",
+      status: "pending",
+      createdAt: new Date(),
+      itemName,
+      img,
+    };
+
+    const result = await ordersCollection.insertOne(newOrder);
+
+    res.status(201).send({
+      message: "Order placed successfully",
+      orderId: result.insertedId,
+    });
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).send({
+      message: "Failed to place order",
+    });
+  }
+});
+
+
 
 // Start server
 app.listen(port, () => {
