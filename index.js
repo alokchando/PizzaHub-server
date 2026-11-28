@@ -292,6 +292,30 @@ app.get("/menu", async (req, res) => {
   }
 });
 
+// Get single menu item by ID
+app.get("/menu-items/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ message: "Invalid item ID" });
+    }
+
+    const item = await menuItemsCollection.findOne({
+      _id: new ObjectId(id),
+    });
+
+    if (!item) {
+      return res.status(404).send({ message: "Menu item not found" });
+    }
+
+    res.send(item);
+  } catch (error) {
+    console.error(error);
+    res.status(500).send({ message: "Failed to fetch menu item" });
+  }
+});
+
 
 // Start server
 app.listen(port, () => {
