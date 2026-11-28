@@ -416,6 +416,21 @@ app.delete("/orders/:id", async (req, res) => {
   }
 });
 
+// Get customer's orders
+app.get("/my-orders/:email", async (req, res) => {
+  try {
+    const { email } = req.params;
+
+    const orders = await ordersCollection
+      .find({ customerEmail: email })
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    res.send(orders);
+  } catch (error) {
+    res.status(500).send({ message: "Failed to fetch orders" });
+  }
+});
 
 
 // Start server
