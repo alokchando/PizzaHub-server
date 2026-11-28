@@ -461,7 +461,45 @@ app.get("/orders/pending", async (req, res) => {
 });
 
 
+// block option for admin 
+app.patch("/users/:id/block", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { isBlocked } = req.body;
 
+    if (typeof isBlocked !== "boolean") {
+      return res.status(400).send({
+        message: "Invalid block status",
+      });
+    }
+
+    const result = await users.updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          isBlocked,
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).send({
+        message: "User not found",
+      });
+    }
+
+    res.send({
+      message: isBlocked
+        ? "User blocked successfully"
+        : "User unblocked successfully",
+    });
+  } catch (error) {
+    res.status(500).send({
+      message: "Server error",
+    });
+  }
+});
 
 // Start server
 app.listen(port, () => {
