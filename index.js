@@ -25,6 +25,7 @@ console.log("Successfully connected to MongoDB!");
 const dataBase = client.db("pizzahubdb");
 const users = dataBase.collection("user");
 const menuItemsCollection = dataBase.collection("allItems");
+const ordersCollection = dataBase.collection("orders");
 
 // Home route
 app.get("/", (req, res) => {
@@ -44,17 +45,80 @@ app.get("/users", async (req, res) => {
 // Add Menu Item
 app.post("/menu-items", async (req, res) => {
   try {
-    const { name, category, description, price, location, image } = req.body;
+    const {
+      vendorId,
+      itemName,
+      category,
+      description,
+      price,
+      location,
+      image,
+    } = req.body;
+
+    // Validate required fields
+    if (
+      !vendorId ||
+      !itemName?.trim() ||
+      !category ||
+      !description?.trim() ||
+      !location?.trim() ||
+      !image
+    ) {
+      return res.status(400).send({
+        success: false,
+        message: "Please provide all required fields",
+      });
+    }
+
+    // Validate vendor ID
+    if (!ObjectId.isValid(vendorId)) {
+      return res.status(400).send({
+        success: false,
+        message: "Invalid vendor ID",
+      });
+    }
+
+    // Check vendor
+    const vendor = await users.findOne({
+      _id: new ObjectId(vendorId),
+      role: "vendor",
+    });
+
+    if (!vendor) {
+      return res.status(404).send({
+        success: false,
+        message: "Vendor not found",
+      });
+    }
+
+    // Check if vendor is blocked
+    if (vendor.isBlocked) {
+      return res.status(403).send({
+        success: false,
+        message: "Your account is blocked. You cannot add menu items.",
+      });
+    }
+
+    // Validate price
     const menuPrice = Number(price);
+
+    if (!Number.isFinite(menuPrice) || menuPrice <= 0) {
+      return res.status(400).send({
+        success: false,
+        message: "Invalid price",
+      });
+    }
+
+    // Create menu item
     const newMenuItem = {
-      name: name.trim(),
+      vendorId: new ObjectId(vendorId),
+      itemName: itemName.trim(),
       category,
       description: description.trim(),
       price: menuPrice,
       location: location.trim(),
       image,
-
-      status: "Pending",
+      status: "pending",
       isActive: true,
       createdAt: new Date(),
     };
@@ -66,10 +130,12 @@ app.post("/menu-items", async (req, res) => {
       message: "Menu item submitted successfully",
       insertedId: result.insertedId,
     });
+
   } catch (error) {
     console.error(error);
 
     res.status(500).send({
+      success: false,
       message: "Something went wrong",
     });
   }
@@ -98,7 +164,6 @@ app.delete("/menu-items/:id", async (req, res) => {
   }
 });
 
-
 // Approve or Reject Menu Item
 app.patch("/menu-items/:id/status", async (req, res) => {
   try {
@@ -118,7 +183,7 @@ app.patch("/menu-items/:id/status", async (req, res) => {
         $set: {
           status: status,
         },
-      }
+      },
     );
 
     if (result.matchedCount === 0) {
@@ -131,7 +196,6 @@ app.patch("/menu-items/:id/status", async (req, res) => {
       success: true,
       message: `Menu item ${status} successfully`,
     });
-
   } catch (error) {
     res.status(500).send({
       message: "Failed to update menu item",
@@ -145,6 +209,12 @@ app.patch("/menu-items/:id/active", async (req, res) => {
     const { id } = req.params;
     const { isActive } = req.body;
 
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({
+        message: "Invalid menu item ID",
+      });
+    }
+
     if (typeof isActive !== "boolean") {
       return res.status(400).send({
         message: "isActive must be true or false",
@@ -154,24 +224,74 @@ app.patch("/menu-items/:id/active", async (req, res) => {
     const result = await menuItemsCollection.updateOne(
       { _id: new ObjectId(id) },
       {
-        $set: {
-          isActive: isActive,
-        },
-      }
+        $set: { isActive },
+      },
     );
 
-  
+    if (result.matchedCount === 0) {
+      return res.status(404).send({
+        message: "Menu item not found",
+      });
+    }
+
     res.send({
       success: true,
-      message: `Menu item ${isActive ? "activated" : "deactivated"} successfully`,
+      message: `Menu item ${
+        isActive ? "activated" : "deactivated"
+      } successfully`,
     });
-
   } catch (error) {
+    console.error(error);
+
     res.status(500).send({
       message: "Failed to update menu item",
     });
   }
 });
+
+// Get approved and active menu items
+app.get("/menu", async (req, res) => {
+  try {
+    const { search, category, location } = req.query;
+
+    const query = {
+      status: { $in: ["approved", "Approved"] },
+      isActive: true,
+    };
+
+    // Search by item name
+    if (search) {
+      query.name = {
+        $regex: search,
+        $options: "i",
+      };
+    }
+
+    // Filter by category
+    if (category && category !== "all") {
+      query.category = category;
+    }
+
+    // Filter by location
+    if (location && location !== "all") {
+      query.location = location;
+    }
+
+    const items = await menuItemsCollection
+      .find(query)
+      .sort({ _id: -1 })
+      .toArray();
+
+    res.send(items);
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).send({
+      message: "Failed to fetch menu items",
+    });
+  }
+});
+
 
 // Start server
 app.listen(port, () => {
