@@ -528,6 +528,7 @@ app.get("/vendor-orders/:vendorId", async (req, res) => {
   }
 });
 
+// accept or reject  
 app.patch("/vendor-orders/:id", async (req, res) => {
   try {
     const { id } = req.params;
@@ -576,6 +577,27 @@ app.patch("/vendor-orders/:id", async (req, res) => {
   }
 });
 
+
+// Customer Orders Overview by Email
+app.get("/orders-overview/:email", async (req, res) => {
+  try {
+    const email = req.params.email;
+
+    const orders = await ordersCollection
+      .find({ customerEmail: email })
+      .toArray();
+
+    res.send({
+      total: orders.length,
+      pending: orders.filter((order) => order.status === "pending").length,
+      accepted: orders.filter((order) => order.status === "accepted").length,
+      rejected: orders.filter((order) => order.status === "rejected").length,
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send({ message: "Failed to fetch orders overview" });
+  }
+});
 
 
 // Start server
