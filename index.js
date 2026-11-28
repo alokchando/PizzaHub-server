@@ -585,20 +585,82 @@ app.get("/orders-overview/:email", async (req, res) => {
 
     const orders = await ordersCollection
       .find({ customerEmail: email })
+      .sort({ createdAt: -1 })
       .toArray();
+
+    const pendingOrders = orders.filter(
+      (order) => order.status === "pending"
+    );
 
     res.send({
       total: orders.length,
-      pending: orders.filter((order) => order.status === "pending").length,
+      pending: pendingOrders.length,
       accepted: orders.filter((order) => order.status === "accepted").length,
       rejected: orders.filter((order) => order.status === "rejected").length,
+      pendingOrders,
     });
   } catch (error) {
     console.error(error);
-    res.status(500).send({ message: "Failed to fetch orders overview" });
+    res.status(500).send({
+      message: "Failed to fetch orders overview",
+    });
   }
 });
 
+// add vendor overview
+app.get("/vendor-dashboard/:vendorId", async (req, res) => {
+  try {
+    const { vendorId } = req.params;
+
+    if (!ObjectId.isValid(vendorId)) {
+      return res.status(400).send({ message: "Invalid vendor ID" });
+    }
+
+    const vendorObjectId = new ObjectId(vendorId);
+
+    // Match both string and ObjectId vendor IDs
+    const vendorFilter = {
+      $or: [
+        { vendorId: vendorObjectId },
+        { vendorId: vendorId },
+      ],
+    };
+
+    const [totalMenuItems, activeMenuItems, pendingOrders, acceptedOrders] =
+      await Promise.all([
+        menuItemsCollection.countDocuments(vendorFilter),
+
+        menuItemsCollection.countDocuments({
+          ...vendorFilter,
+          status: { $in: ["Active", "active", "Approved", "approved"] },
+          isActive: { $ne: false },
+        }),
+
+        ordersCollection.countDocuments({
+          ...vendorFilter,
+          status: { $regex: /^pending$/i },
+        }),
+
+        ordersCollection.countDocuments({
+          ...vendorFilter,
+          status: { $regex: /^accepted$/i },
+        }),
+      ]);
+
+    res.send({
+      totalMenuItems,
+      activeMenuItems,
+      pendingOrders,
+      acceptedOrders,
+    });
+  } catch (error) {
+    console.error("Vendor dashboard error:", error);
+
+    res.status(500).send({
+      message: "Failed to fetch vendor dashboard statistics",
+    });
+  }
+});
 
 // Start server
 app.listen(port, () => {
