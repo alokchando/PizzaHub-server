@@ -432,6 +432,36 @@ app.get("/my-orders/:email", async (req, res) => {
   }
 });
 
+// Get customer's pending order for a menu item
+app.get("/orders/pending", async (req, res) => {
+  try {
+    const { itemId, customerId } = req.query;
+
+    if (!itemId || !customerId) {
+      return res.status(400).json({
+        message: "itemId and customerId are required",
+      });
+    }
+
+    const order = await ordersCollection.findOne({
+      itemId,
+      customerId,
+      status: "pending",
+    });
+
+    // Return JSON null if no pending order exists
+    res.json(order);
+  } catch (error) {
+    console.error("Check pending order error:", error);
+
+    res.status(500).json({
+      message: "Failed to check pending order",
+    });
+  }
+});
+
+
+
 
 // Start server
 app.listen(port, () => {
