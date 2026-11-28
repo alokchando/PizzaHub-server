@@ -391,6 +391,31 @@ app.post("/orders", async (req, res) => {
   }
 });
 
+// Delete pending order
+app.delete("/orders/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { customerId } = req.body;
+
+    const result = await ordersCollection.deleteOne({
+      _id: new ObjectId(id),
+      customerId: customerId,
+      status: "pending",
+    });
+
+    res.send({
+      success: true,
+      message: "Order deleted successfully",
+    });
+  } catch (error) {
+    console.error("Delete order error:", error);
+
+    res.status(500).send({
+      message: "Failed to delete order",
+    });
+  }
+});
+
 
 
 // Start server
