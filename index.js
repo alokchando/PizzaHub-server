@@ -662,6 +662,216 @@ app.get("/vendor-dashboard/:vendorId", async (req, res) => {
   }
 });
 
+
+
+// Get vendor's own menu items
+app.get("/menu-items/vendor/:vendorId", async (req, res) => {
+  try {
+    const { vendorId } = req.params;
+
+    if (!ObjectId.isValid(vendorId)) {
+      return res.status(400).send({ message: "Invalid vendor ID" });
+    }
+
+    const items = await menuItemsCollection
+      .find({ vendorId: new ObjectId(vendorId) })
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    res.status(200).send(items);
+  } catch (error) {
+    console.error(error);
+    res.status(500).send({ message: "Failed to fetch menu items" });
+  }
+});
+
+// Get single menu item
+app.get("/menu-items/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ message: "Invalid item ID" });
+    }
+
+    const item = await menuItemsCollection.findOne({
+      _id: new ObjectId(id),
+    });
+
+    if (!item) {
+      return res.status(404).send({ message: "Menu item not found" });
+    }
+
+    res.status(200).send(item);
+  } catch (error) {
+    console.error(error);
+    res.status(500).send({ message: "Failed to fetch menu item" });
+  }
+});
+
+// Update menu item
+app.put("/menu-items/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const {
+      vendorId,
+      itemName,
+      category,
+      description,
+      price,
+      location,
+      image,
+    } = req.body;
+
+    if (!ObjectId.isValid(id) || !ObjectId.isValid(vendorId)) {
+      return res.status(400).send({ message: "Invalid ID" });
+    }
+
+    if (
+      !itemName?.trim() ||
+      !category?.trim() ||
+      !description?.trim() ||
+      !location?.trim() ||
+      !image?.trim() ||
+      price === undefined ||
+      !Number.isFinite(Number(price)) ||
+      Number(price) <= 0
+    ) {
+      return res.status(400).send({
+        message: "Please provide valid menu item details",
+      });
+    }
+
+    const result = await menuItemsCollection.updateOne(
+      {
+        _id: new ObjectId(id),
+        vendorId: new ObjectId(vendorId),
+      },
+      {
+        $set: {
+          itemName: itemName.trim(),
+          category: category.trim(),
+          description: description.trim(),
+          price: Number(price),
+          location: location.trim(),
+          image: image.trim(),
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    if (!result.matchedCount) {
+      return res.status(404).send({ message: "Menu item not found" });
+    }
+
+    res.status(200).send({
+      message: "Menu item updated successfully",
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send({ message: "Failed to update menu item" });
+  }
+});
+
+// Delete menu item
+app.delete("/menu-items/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { vendorId } = req.body;
+
+    if (!ObjectId.isValid(id) || !ObjectId.isValid(vendorId)) {
+      return res.status(400).send({ message: "Invalid ID" });
+    }
+
+    const result = await menuItemsCollection.deleteOne({
+      _id: new ObjectId(id),
+      vendorId: new ObjectId(vendorId),
+    });
+
+    if (!result.deletedCount) {
+      return res.status(404).send({ message: "Menu item not found" });
+    }
+
+    res.status(200).send({
+      message: "Menu item deleted successfully",
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send({ message: "Failed to delete menu item" });
+  }
+});
+
+// Update item availability
+app.patch("/menu-items/:id/availability", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { vendorId, isActive } = req.body;
+
+    if (!ObjectId.isValid(id) || !ObjectId.isValid(vendorId)) {
+      return res.status(400).send({ message: "Invalid ID" });
+    }
+
+    if (typeof isActive !== "boolean") {
+      return res.status(400).send({
+        message: "isActive must be true or false",
+      });
+    }
+
+    const result = await menuItemsCollection.updateOne(
+      {
+        _id: new ObjectId(id),
+        vendorId: new ObjectId(vendorId),
+        status: "approved",
+      },
+      {
+        $set: {
+          isActive,
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    if (!result.matchedCount) {
+      return res.status(404).send({
+        message: "Approved menu item not found",
+      });
+    }
+
+    res.status(200).send({
+      message: "Availability updated successfully",
+      isActive,
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send({
+      message: "Failed to update availability",
+    });
+  }
+});
+
+// Get customer menu items
+app.get("/menu-items", async (req, res) => {
+  try {
+    const items = await menuItemsCollection
+      .find({
+        status: "approved",
+        isActive: true,
+      })
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    res.status(200).send(items);
+  } catch (error) {
+    console.error(error);
+    res.status(500).send({
+      message: "Failed to fetch menu items",
+    });
+  }
+});
+
+
+
 // Start server
 app.listen(port, () => {
   console.log(`Server running on port ${port}`);
