@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import { MongoClient, ObjectId } from "mongodb";
 import "dotenv/config";
+import { fromNodeHeaders } from "better-auth/node";
 
 const app = express();
 const port = 3001;
@@ -130,7 +131,6 @@ app.post("/menu-items", async (req, res) => {
       message: "Menu item submitted successfully",
       insertedId: result.insertedId,
     });
-
   } catch (error) {
     console.error(error);
 
@@ -460,8 +460,7 @@ app.get("/orders/pending", async (req, res) => {
   }
 });
 
-
-// block option for admin 
+// block option for admin
 app.patch("/users/:id/block", async (req, res) => {
   try {
     const { id } = req.params;
@@ -480,7 +479,7 @@ app.patch("/users/:id/block", async (req, res) => {
           isBlocked,
           updatedAt: new Date(),
         },
-      }
+      },
     );
 
     if (result.matchedCount === 0) {
@@ -500,7 +499,6 @@ app.patch("/users/:id/block", async (req, res) => {
     });
   }
 });
-
 
 // Get vendor orders
 app.get("/vendor-orders/:vendorId", async (req, res) => {
@@ -528,7 +526,7 @@ app.get("/vendor-orders/:vendorId", async (req, res) => {
   }
 });
 
-// accept or reject  
+// accept or reject
 app.patch("/vendor-orders/:id", async (req, res) => {
   try {
     const { id } = req.params;
@@ -557,7 +555,7 @@ app.patch("/vendor-orders/:id", async (req, res) => {
           status,
           updatedAt: new Date(),
         },
-      }
+      },
     );
 
     if (result.matchedCount === 0) {
@@ -577,7 +575,6 @@ app.patch("/vendor-orders/:id", async (req, res) => {
   }
 });
 
-
 // Customer Orders Overview by Email
 app.get("/orders-overview/:email", async (req, res) => {
   try {
@@ -588,9 +585,7 @@ app.get("/orders-overview/:email", async (req, res) => {
       .sort({ createdAt: -1 })
       .toArray();
 
-    const pendingOrders = orders.filter(
-      (order) => order.status === "pending"
-    );
+    const pendingOrders = orders.filter((order) => order.status === "pending");
 
     res.send({
       total: orders.length,
@@ -620,10 +615,7 @@ app.get("/vendor-dashboard/:vendorId", async (req, res) => {
 
     // Match both string and ObjectId vendor IDs
     const vendorFilter = {
-      $or: [
-        { vendorId: vendorObjectId },
-        { vendorId: vendorId },
-      ],
+      $or: [{ vendorId: vendorObjectId }, { vendorId: vendorId }],
     };
 
     const [totalMenuItems, activeMenuItems, pendingOrders, acceptedOrders] =
@@ -661,8 +653,6 @@ app.get("/vendor-dashboard/:vendorId", async (req, res) => {
     });
   }
 });
-
-
 
 // Get vendor's own menu items
 app.get("/menu-items/vendor/:vendorId", async (req, res) => {
@@ -758,7 +748,7 @@ app.put("/menu-items/:id", async (req, res) => {
           image: image.trim(),
           updatedAt: new Date(),
         },
-      }
+      },
     );
 
     if (!result.matchedCount) {
@@ -829,7 +819,7 @@ app.patch("/menu-items/:id/availability", async (req, res) => {
           isActive,
           updatedAt: new Date(),
         },
-      }
+      },
     );
 
     if (!result.matchedCount) {
@@ -870,7 +860,87 @@ app.get("/menu-items", async (req, res) => {
   }
 });
 
+// Update user profile
+app.patch("/users/profile", async (req, res) => {
+  try {
+    const { userId, name, businessName } = req.body;
 
+    console.log("Received userId:", userId);
+
+    if (!userId) {
+      return res.status(400).send({ message: "User ID is missing" });
+    }
+
+    if (!ObjectId.isValid(userId)) {
+      return res.status(400).send({ message: "Invalid MongoDB ObjectId" });
+    }
+
+    if (typeof name !== "string" || !name.trim()) {
+      return res.status(400).send({
+        message: "Name is required",
+      });
+    }
+
+    // Find user
+    const user = await users.findOne({
+      _id: new ObjectId(userId),
+    });
+
+    if (!user) {
+      return res.status(404).send({
+        message: "User not found",
+      });
+    }
+
+    // Only update allowed fields
+    const updateData = {
+      name: name.trim(),
+      updatedAt: new Date(),
+    };
+
+    // Only vendors can update business name
+    if (user.role === "vendor") {
+      updateData.businessName =
+        typeof businessName === "string"
+          ? businessName.trim()
+          : user.businessName || "";
+    }
+
+    const result = await users.updateOne(
+      { _id: new ObjectId(userId) },
+      {
+        $set: updateData,
+      },
+    );
+
+    if (!result.matchedCount) {
+      return res.status(404).send({
+        message: "User not found",
+      });
+    }
+
+    const updatedUser = await users.findOne(
+      { _id: new ObjectId(userId) },
+      {
+        projection: {
+          password: 0,
+        },
+      },
+    );
+
+    res.send({
+      success: true,
+      message: "Profile updated successfully",
+      user: updatedUser,
+    });
+  } catch (error) {
+    console.error("Profile update error:", error);
+
+    res.status(500).send({
+      message: "Failed to update profile",
+    });
+  }
+});
 
 // Start server
 app.listen(port, () => {
