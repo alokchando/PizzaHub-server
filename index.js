@@ -942,6 +942,68 @@ app.patch("/users/profile", async (req, res) => {
   }
 });
 
+
+// Get Featured Menu Items from Premium Vendors
+app.get("/featured-menu-items", async (req, res) => {
+  try {
+    // Get approved and active menu items
+    const allItems = await menuItemsCollection
+      .find({
+        status: { $in: ["approved", "Approved"] },
+        isActive: true,
+      })
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    const featuredItems = [];
+
+    // Check each item's vendor
+    for (const item of allItems) {
+      if (!item.vendorId || !ObjectId.isValid(item.vendorId.toString())) {
+        continue;
+      }
+
+      const vendor = await users.findOne({
+        _id: new ObjectId(item.vendorId.toString()),
+        role: "vendor",
+        isBlocked: { $ne: true },
+        subscriptionPlan: "premium",
+      });
+
+      // Only include items from Premium vendors
+      if (vendor) {
+        featuredItems.push({
+          ...item,
+          vendor: {
+            _id: vendor._id,
+            name: vendor.name,
+            email: vendor.email,
+            image: vendor.image,
+            businessName: vendor.businessName,
+            subscriptionPlan: vendor.subscriptionPlan,
+          },
+        });
+      }
+
+      // Maximum 8 featured items
+      if (featuredItems.length >= 8) {
+        break;
+      }
+    }
+
+    res.status(200).send(featuredItems);
+  } catch (error) {
+    console.error("Featured menu items error:", error);
+
+    res.status(500).send({
+      message: "Failed to fetch featured menu items",
+      error: error.message,
+    });
+  }
+});
+
+
+
 // Start server
 app.listen(port, () => {
   console.log(`Server running on port ${port}`);
