@@ -43,6 +43,7 @@ app.get("/users", async (req, res) => {
   }
 });
 
+
 // Add Menu Item
 app.post("/menu-items", async (req, res) => {
   try {
@@ -100,6 +101,23 @@ app.post("/menu-items", async (req, res) => {
       });
     }
 
+    // FREE PLAN: Maximum 3 menu items
+    if (vendor.subscriptionPlan !== "premium") {
+      const totalItems = await menuItemsCollection.countDocuments({
+        vendorId: new ObjectId(vendorId),
+      });
+
+      if (totalItems >= 3) {
+        return res.status(403).send({
+          success: false,
+          message:
+            "Free vendors can only add 3 menu items. Upgrade to Premium for unlimited items.",
+          limitReached: true,
+          totalItems,
+        });
+      }
+    }
+
     // Validate price
     const menuPrice = Number(price);
 
@@ -140,6 +158,7 @@ app.post("/menu-items", async (req, res) => {
     });
   }
 });
+
 
 // Get all menu items
 app.get("/menu-items", async (req, res) => {
