@@ -1002,6 +1002,89 @@ app.get("/featured-menu-items", async (req, res) => {
   }
 });
 
+// admin overview
+
+app.get("/admin/overview", async (req, res) => {
+  try {
+    const usersCollection = dataBase.collection("user");
+    const itemsCollection = dataBase.collection("allItems");
+
+    const [
+      totalUsers,
+      totalVendors,
+      totalCustomers,
+      totalMenuItems,
+      pendingMenuItems,
+    ] = await Promise.all([
+      usersCollection.countDocuments(),
+      usersCollection.countDocuments({ role: "vendor" }),
+      usersCollection.countDocuments({ role: "customer" }),
+      itemsCollection.countDocuments(),
+      itemsCollection.countDocuments({
+        status: { $in: ["pending", "Pending"] },
+      }),
+    ]);
+
+    res.send({
+      success: true,
+      totalUsers: totalUsers - 1,
+      totalVendors,
+      totalCustomers,
+      totalMenuItems,
+      pendingMenuItems,
+      totalTransactions: 0,
+    });
+  } catch (error) {
+
+    res.status(500).send({
+      success: false,
+      message: error.message,
+    });
+  }
+});
+
+
+app.get("/admin/transactions", async (req, res) => {
+  try {
+    const vendors = await users
+      .find({
+        role: "vendor",
+        subscriptionPlan: "premium",
+      })
+      .project({
+        name: 1,
+        email: 1,
+        businessName: 1,
+        subscriptionPlan: 1,
+      })
+      .sort({ updatedAt: -1 })
+      .toArray();
+
+    const transactions = vendors.map((vendor) => ({
+      _id: vendor._id,
+      vendorName: vendor.name,
+      vendorEmail: vendor.email,
+      businessName: vendor.businessName || "N/A",
+      subscriptionPlan: vendor.subscriptionPlan,
+      paymentType: "One-time payment",
+      amount: 9.99,
+      currency: "USD",
+    }));
+
+    res.status(200).send({
+      success: true,
+      transactions,
+    });
+  } catch (error) {
+    console.error("Admin transactions error:", error);
+
+    res.status(500).send({
+      success: false,
+      message: "Failed to fetch transactions",
+    });
+  }
+});
+
 
 
 // Start server
